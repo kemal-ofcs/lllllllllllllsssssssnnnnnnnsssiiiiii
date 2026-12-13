@@ -30,7 +30,7 @@ export const load: PageServerLoad = async () => {
 			 ORDER BY p.code ASC`
 		),
 		db.execute(
-			`SELECT l.license_code, l.product_code, l.holder_name, l.license_type,
+			`SELECT l.uid, l.client_id, l.license_code, l.product_code, l.holder_name, l.license_type,
 			        l.issued_date, l.expires_at, l.is_legacy_duplicate
 			 FROM licenses l
 			 ORDER BY l.issued_date DESC, l.created_at DESC, l.license_code DESC
@@ -56,6 +56,8 @@ export const load: PageServerLoad = async () => {
 			licCount: Number(r.lic_count ?? 0)
 		})),
 		recentLicenses: recentRes.rows.map((r) => ({
+			uid: String(r.uid),
+			clientId: String(r.client_id),
 			licenseCode: String(r.license_code),
 			productCode: String(r.product_code),
 			holderName: String(r.holder_name),
