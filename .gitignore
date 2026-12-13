@@ -1,5 +1,5 @@
 # PRIVATE KEY — jangan pernah di-commit atau diunggah ke mana pun.
-kunci/
+/kunci/
 # Berisi nama klien dan lisensi yang diterbitkan. Cadangkan, tapi jangan dipublikasikan.
-terbit/
+/terbit/
 node_modules/
