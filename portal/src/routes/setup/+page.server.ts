@@ -13,7 +13,7 @@ import {
 	verifyTotpCode
 } from '$lib/server/auth/totp';
 
-export const load: PageServerLoad = async ({ locals, cookies }) => {
+export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	if (locals.hasOwner) {
 		throw redirect(303, '/login');
 	}
@@ -25,6 +25,7 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 			path: '/setup',
 			httpOnly: true,
 			sameSite: 'lax',
+			secure: url.protocol === 'https:',
 			maxAge: 1800
 		});
 	}

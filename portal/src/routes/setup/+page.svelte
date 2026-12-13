@@ -136,8 +136,9 @@
 						type="text"
 						inputmode="numeric"
 						autocomplete="one-time-code"
-						pattern="[0-9]{6}"
-						maxlength={6}
+						pattern={'[0-9]{3}\\s?[0-9]{3}'}
+						maxlength={7}
+						title="Masukkan 6 digit angka dari aplikasi authenticator"
 						required
 						placeholder="000000"
 						class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-center font-mono text-base tracking-widest text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
