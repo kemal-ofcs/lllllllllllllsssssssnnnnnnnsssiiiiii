@@ -55,6 +55,7 @@
 	const operationalNav = [
 		{ href: '/', label: 'Beranda', short: 'BR' },
 		{ href: '/klien', label: 'Klien', short: 'KL' },
+		{ href: '/tagihan', label: 'Tagihan', short: 'TG' },
 		{ href: '/lisensi', label: 'Lisensi', short: 'LS' },
 		{ href: '/terbit', label: 'Terbit Cepat', short: 'TB' },
 		{ href: '/bulk', label: 'Bulk Generate', short: 'BK' },
@@ -63,6 +64,7 @@
 
 	const systemNav = [
 		{ href: '/produk', label: 'Produk & Kunci', short: 'PK' },
+		{ href: '/pengaturan', label: 'Pengaturan', short: 'PG' },
 		{ href: '/keamanan', label: 'Keamanan', short: 'KM' }
 	];
 
@@ -406,6 +408,13 @@
 				</div>
 				<div class="grid grid-cols-2 gap-2.5">
 					<a
+						href="/tagihan"
+						onclick={() => (mobileMenuOpen = false)}
+						class="flex min-h-[48px] items-center rounded-xl border border-slate-200 px-4 text-sm font-medium text-slate-800 dark:border-slate-700 dark:text-slate-200"
+					>
+						Tagihan & PDF
+					</a>
+					<a
 						href="/bulk"
 						onclick={() => (mobileMenuOpen = false)}
 						class="flex min-h-[48px] items-center rounded-xl border border-slate-200 px-4 text-sm font-medium text-slate-800 dark:border-slate-700 dark:text-slate-200"
@@ -425,6 +434,13 @@
 						class="flex min-h-[48px] items-center rounded-xl border border-slate-200 px-4 text-sm font-medium text-slate-800 dark:border-slate-700 dark:text-slate-200"
 					>
 						Produk & Kunci
+					</a>
+					<a
+						href="/pengaturan"
+						onclick={() => (mobileMenuOpen = false)}
+						class="flex min-h-[48px] items-center rounded-xl border border-slate-200 px-4 text-sm font-medium text-slate-800 dark:border-slate-700 dark:text-slate-200"
+					>
+						Pengaturan
 					</a>
 					<a
 						href="/keamanan"

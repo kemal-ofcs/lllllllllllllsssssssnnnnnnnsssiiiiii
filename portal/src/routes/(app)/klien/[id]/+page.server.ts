@@ -3,6 +3,7 @@ import { error, fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '$lib/server/db/client';
 import { catatAudit } from '$lib/server/auth/audit';
+import { catatFollowUp } from '$lib/server/billing/followup';
 import {
 	alamatWebsiteSah,
 	normalisasiKodePerangkat,
@@ -26,7 +27,7 @@ export const load: PageServerLoad = async ({ params }) => {
 	const c = cRes.rows[0];
 	if (!c) throw error(404, 'Instansi klien tidak ditemukan.');
 
-	const [subsRes, licsRes, devsRes, websRes] = await Promise.all([
+	const [subsRes, licsRes, devsRes, websRes, invsRes, fuRes] = await Promise.all([
 		db.execute({
 			sql: `SELECT s.id, s.product_code, p.name AS product_name, s.status, s.active_license_uid,
 			             s.directive_action, s.last_heartbeat_at, s.anomaly_flag,
@@ -61,6 +62,21 @@ export const load: PageServerLoad = async ({ params }) => {
 			      FROM client_websites
 			      WHERE client_id = ?
 			      ORDER BY status ASC, domain ASC`,
+			args: [params.id]
+		}),
+		db.execute({
+			sql: `SELECT id, invoice_number, amount_idr, paid_idr, status, due_date
+			      FROM invoices
+			      WHERE client_id = ?
+			      ORDER BY due_date DESC, created_at DESC`,
+			args: [params.id]
+		}),
+		db.execute({
+			sql: `SELECT id, channel, message, promised_pay_date, next_follow_up_at, created_at
+			      FROM follow_up_logs
+			      WHERE client_id = ?
+			      ORDER BY created_at DESC
+			      LIMIT 15`,
 			args: [params.id]
 		})
 	]);
@@ -126,6 +142,22 @@ export const load: PageServerLoad = async ({ params }) => {
 			id: String(r.id),
 			domain: String(r.domain),
 			status: String(r.status)
+		})),
+		invoices: invsRes.rows.map((r) => ({
+			id: String(r.id),
+			invoiceNumber: String(r.invoice_number),
+			amountIdr: Number(r.amount_idr),
+			paidIdr: Number(r.paid_idr),
+			status: String(r.status),
+			dueDate: String(r.due_date)
+		})),
+		followUps: fuRes.rows.map((r) => ({
+			id: String(r.id),
+			channel: String(r.channel),
+			message: String(r.message),
+			promisedPayDate: r.promised_pay_date ? String(r.promised_pay_date) : null,
+			nextFollowUpAt: r.next_follow_up_at ? String(r.next_follow_up_at) : null,
+			createdAt: String(r.created_at)
 		}))
 	};
 };
@@ -318,5 +350,31 @@ export const actions: Actions = {
 		});
 
 		return { message: 'Status domain diperbarui.' };
+	},
+
+	logFollowUp: async ({ request, params, locals }) => {
+		if (!locals.user) return fail(401, { error: 'Tidak diizinkan.' });
+		const form = await request.formData();
+		const message = String(form.get('message') ?? '').trim();
+		const promisedPayDate = String(form.get('promisedPayDate') ?? '').trim() || null;
+		const nextFollowUpAt = String(form.get('nextFollowUpAt') ?? '').trim() || null;
+
+		const db = await getDb();
+		try {
+			await catatFollowUp(db, {
+				clientId: params.id,
+				channel: 'whatsapp',
+				message,
+				promisedPayDate,
+				nextFollowUpAt,
+				userId: locals.user.id,
+				ipAddress: locals.clientIp
+			});
+			return { message: 'Log follow-up disimpan.' };
+		} catch (err) {
+			return fail(400, {
+				error: err instanceof Error ? err.message : 'Gagal menyimpan follow-up.'
+			});
+		}
 	}
 };

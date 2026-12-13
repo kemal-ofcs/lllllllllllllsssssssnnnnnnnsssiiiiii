@@ -1,7 +1,18 @@
 <script lang="ts">
+	import { formatRupiah } from '$lib/utils/detect';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
+
+	function bucketClass(bucket: string): string {
+		if (bucket === 'lewat' || bucket === 'h1') {
+			return 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300';
+		}
+		if (bucket === 'h3' || bucket === 'h7') {
+			return 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300';
+		}
+		return 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300';
+	}
 </script>
 
 <svelte:head>
@@ -15,7 +26,7 @@
 				Ringkasan Portal Lisensi
 			</h1>
 			<p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
-				Kendali klien, perangkat berlabel, penerbitan cepat, perpanjangan, dan bulk generate.
+				Antrean penagihan hari ini, status langganan, vault kunci, dan penerbitan lisensi.
 			</p>
 		</div>
 		<div class="flex flex-wrap items-center gap-2">
@@ -26,10 +37,10 @@
 				+ Terbit Cepat
 			</a>
 			<a
-				href="/bulk"
-				class="inline-flex min-h-[42px] items-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+				href="/tagihan"
+				class="inline-flex min-h-[42px] items-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
 			>
-				Bulk Generate
+				Tagihan
 			</a>
 			<div class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm dark:border-slate-800 dark:bg-slate-900">
 				<span class="text-slate-500 dark:text-slate-400">Berikutnya: </span>
@@ -40,88 +51,103 @@
 		</div>
 	</div>
 
-	<!-- Ringkasan Nyata DB -->
+	<!-- KPI Real-Time -->
 	<section aria-label="Statistik utama" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-		<div class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-			<p class="text-xs font-medium text-slate-500 dark:text-slate-400">Produk & Vault Kunci</p>
-			<p class="mt-2 text-2xl font-bold text-slate-900 dark:text-slate-100">
-				{data.stats.productsWithKey} / {data.stats.productsTotal}
-			</p>
-			<p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Kunci privat terenkripsi di vault</p>
-		</div>
-
-		<div class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-			<p class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Instansi / Klien</p>
-			<p class="mt-2 text-2xl font-bold text-slate-900 dark:text-slate-100">
-				{data.stats.clientsTotal}
-			</p>
-			<p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Entitas pemegang lisensi unik</p>
-		</div>
-
 		<div class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
 			<p class="text-xs font-medium text-slate-500 dark:text-slate-400">Langganan Aktif</p>
 			<p class="mt-2 text-2xl font-bold text-slate-900 dark:text-slate-100">
 				{data.stats.subscriptionsActive} / {data.stats.subscriptionsTotal}
 			</p>
-			<p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Per pasangan klien dan produk</p>
+			<p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{data.stats.clientsTotal} instansi terdaftar</p>
 		</div>
 
 		<div class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-			<p class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Lisensi Tercatat</p>
-			<p class="mt-2 text-2xl font-bold text-slate-900 dark:text-slate-100">
-				{data.stats.licensesTotal}
+			<p class="text-xs font-medium text-slate-500 dark:text-slate-400">Akan Habis &le; 14 Hari</p>
+			<p class="mt-2 text-2xl font-bold text-amber-700 dark:text-amber-300">
+				{data.stats.expiringSoon}
 			</p>
-			<p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Terverifikasi Ed25519 di database</p>
+			<p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Langganan sewa perlu perpanjangan</p>
+		</div>
+
+		<div class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+			<p class="text-xs font-medium text-slate-500 dark:text-slate-400">Tagihan Belum Lunas</p>
+			<p class="mt-2 text-xl font-bold text-red-700 dark:text-red-300">
+				{formatRupiah(data.stats.unpaidTotalIdr)}
+			</p>
+			<p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{data.stats.unpaidCount} invoice menunggu pelunasan</p>
+		</div>
+
+		<div class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+			<p class="text-xs font-medium text-slate-500 dark:text-slate-400">Vault Kunci & Lisensi</p>
+			<p class="mt-2 text-2xl font-bold text-slate-900 dark:text-slate-100">
+				{data.stats.productsWithKey}/{data.stats.productsTotal} · {data.stats.licensesTotal}
+			</p>
+			<p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Produk siap & total lisensi terbit</p>
 		</div>
 	</section>
 
-	<!-- Status Produk -->
+	<!-- Antrean Perlu Ditindaklanjuti Hari Ini -->
 	<section class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
 		<div class="flex flex-wrap items-center justify-between gap-2">
 			<h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">
-				Produk Terdaftar
+				Perlu Ditindaklanjuti Hari Ini ({data.followUpQueue.length})
 			</h2>
-			<a
-				href="/produk"
-				class="text-sm font-medium text-teal-700 hover:underline dark:text-teal-400"
-			>
-				Kelola Produk & Kunci
+			<a href="/tagihan" class="text-xs font-medium text-teal-700 hover:underline dark:text-teal-400">
+				Lihat Semua Tagihan
 			</a>
 		</div>
 
-		{#if data.products.length === 0}
+		{#if data.followUpQueue.length === 0}
 			<div class="mt-4 rounded-xl border border-dashed border-slate-300 p-6 text-center dark:border-slate-700">
 				<p class="text-sm font-medium text-slate-700 dark:text-slate-300">
-					Belum ada produk di database.
-				</p>
-				<p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-					Jalankan skrip migrasi data lama atau buat produk baru di menu Produk & Kunci.
+					Tidak ada tagihan jatuh tempo, sewa hampir habis, atau jadwal follow-up hari ini.
 				</p>
 			</div>
 		{:else}
-			<div class="mt-4 grid gap-3 sm:grid-cols-3">
-				{#each data.products as prod}
-					<div class="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
-						<div class="flex items-start justify-between gap-2">
-							<div>
-								<p class="font-mono text-xs font-semibold text-slate-500 dark:text-slate-400">
-									{prod.code}
-								</p>
-								<p class="mt-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
-									{prod.name}
-								</p>
+			<div class="mt-4 space-y-2.5">
+				{#each data.followUpQueue as item}
+					<div class="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 p-3.5 sm:flex-row sm:items-center dark:border-slate-800">
+						<div class="min-w-0">
+							<div class="flex flex-wrap items-center gap-2">
+								<span class="rounded-md px-2 py-0.5 text-[11px] font-bold {bucketClass(item.bucket)}">
+									{item.bucketLabel}
+								</span>
+								<a href="/klien/{item.clientId}" class="text-sm font-bold text-slate-900 hover:underline dark:text-slate-100">
+									{item.clientName}
+								</a>
+								<span class="font-mono text-xs text-slate-500">{item.dueDate}</span>
 							</div>
-							<span
-								class="rounded-md px-2 py-0.5 text-[11px] font-semibold {prod.hasKey
-									? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-									: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'}"
-							>
-								{prod.hasKey ? 'Vault Siap' : 'Belum Ada Kunci'}
-							</span>
+							<p class="mt-1 text-xs text-slate-600 dark:text-slate-400">{item.summary}</p>
 						</div>
-						<p class="mt-3 text-xs text-slate-600 dark:text-slate-400">
-							{prod.subCount} langganan, {prod.licCount} lisensi
-						</p>
+
+						<div class="flex flex-wrap gap-2">
+							{#if item.waLink}
+								<a
+									href={item.waLink}
+									target="_blank"
+									rel="noopener noreferrer"
+									class="inline-flex min-h-[38px] items-center rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-800"
+								>
+									WA Penagihan
+								</a>
+							{/if}
+							{#if item.invoiceId}
+								<a
+									href="/tagihan/{item.invoiceId}"
+									class="inline-flex min-h-[38px] items-center rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200"
+								>
+									Catat Bayar
+								</a>
+							{/if}
+							{#if item.licenseUid}
+								<a
+									href="/lisensi/{item.licenseUid}/perpanjang"
+									class="inline-flex min-h-[38px] items-center rounded-lg bg-teal-700 px-3 text-xs font-semibold text-white hover:bg-teal-800"
+								>
+									Perpanjang
+								</a>
+							{/if}
+						</div>
 					</div>
 				{/each}
 			</div>
@@ -138,9 +164,6 @@
 			<div class="mt-4 rounded-xl border border-dashed border-slate-300 p-6 text-center dark:border-slate-700">
 				<p class="text-sm font-medium text-slate-700 dark:text-slate-300">
 					Belum ada riwayat lisensi tercatat.
-				</p>
-				<p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-					Jalankan <code class="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">bun run migrate:legacy</code> untuk mengimpor data dari register.csv.
 				</p>
 			</div>
 		{:else}
@@ -169,9 +192,6 @@
 										</a>
 									{:else}
 										{lic.licenseCode}
-										<span class="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-normal text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-											Arsip Ganda
-										</span>
 									{/if}
 								</td>
 								<td class="py-2.5 pr-4 text-slate-800 dark:text-slate-200">

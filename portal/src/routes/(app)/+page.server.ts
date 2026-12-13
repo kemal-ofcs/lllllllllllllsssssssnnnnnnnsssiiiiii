@@ -1,14 +1,27 @@
 import type { PageServerLoad } from './$types';
 import { getDb } from '$lib/server/db/client';
 import { pratinjauNomorBerikutnya } from '$lib/server/db/sequence';
-import { hariIniWib } from '$lib/server/license/format';
+import { ambilAntreanTindakLanjut } from '$lib/server/billing/followup';
+import { hariIniWib, tambahHari } from '$lib/server/license/format';
 
 export const load: PageServerLoad = async () => {
 	const db = await getDb();
-	const currentYear = Number(hariIniWib().slice(0, 4));
+	const today = hariIniWib();
+	const h14 = tambahHari(today, 14);
+	const currentYear = Number(today.slice(0, 4));
 	const nextLicenseCode = await pratinjauNomorBerikutnya(db, currentYear);
 
-	const [prodStats, clientStats, subStats, licStats, productsRes, recentRes] = await Promise.all([
+	const [
+		prodStats,
+		clientStats,
+		subStats,
+		licStats,
+		expiringStats,
+		unpaidStats,
+		productsRes,
+		recentRes,
+		followUpQueue
+	] = await Promise.all([
 		db.execute(
 			`SELECT COUNT(*) AS total,
 			        SUM(CASE WHEN encrypted_private_key IS NOT NULL THEN 1 ELSE 0 END) AS with_key
@@ -21,6 +34,22 @@ export const load: PageServerLoad = async () => {
 			 FROM client_subscriptions`
 		),
 		db.execute(`SELECT COUNT(*) AS total FROM licenses`),
+		db.execute({
+			sql: `SELECT COUNT(*) AS cnt
+			      FROM client_subscriptions s
+			      JOIN licenses l ON l.uid = s.active_license_uid
+			      WHERE s.status IN ('aktif', 'akan_habis', 'trial')
+			        AND l.license_type = 'sewa'
+			        AND l.expires_at IS NOT NULL
+			        AND l.expires_at <= ?`,
+			args: [h14]
+		}),
+		db.execute(
+			`SELECT COUNT(*) AS cnt,
+			        COALESCE(SUM(amount_idr - paid_idr), 0) AS total_remaining
+			 FROM invoices
+			 WHERE status IN ('belum_bayar', 'sebagian')`
+		),
 		db.execute(
 			`SELECT p.code, p.name,
 			        CASE WHEN p.encrypted_private_key IS NOT NULL THEN 1 ELSE 0 END AS has_key,
@@ -35,7 +64,8 @@ export const load: PageServerLoad = async () => {
 			 FROM licenses l
 			 ORDER BY l.issued_date DESC, l.created_at DESC, l.license_code DESC
 			 LIMIT 10`
-		)
+		),
+		ambilAntreanTindakLanjut(db, today)
 	]);
 
 	return {
@@ -46,8 +76,12 @@ export const load: PageServerLoad = async () => {
 			clientsTotal: Number(clientStats.rows[0]?.total ?? 0),
 			subscriptionsTotal: Number(subStats.rows[0]?.total ?? 0),
 			subscriptionsActive: Number(subStats.rows[0]?.active ?? 0),
-			licensesTotal: Number(licStats.rows[0]?.total ?? 0)
+			licensesTotal: Number(licStats.rows[0]?.total ?? 0),
+			expiringSoon: Number(expiringStats.rows[0]?.cnt ?? 0),
+			unpaidCount: Number(unpaidStats.rows[0]?.cnt ?? 0),
+			unpaidTotalIdr: Number(unpaidStats.rows[0]?.total_remaining ?? 0)
 		},
+		followUpQueue: followUpQueue.slice(0, 12),
 		products: productsRes.rows.map((r) => ({
 			code: String(r.code),
 			name: String(r.name),

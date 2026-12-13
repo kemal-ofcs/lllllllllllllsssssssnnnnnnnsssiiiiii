@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
 import type { Client } from '@libsql/client';
 import { catatAudit } from '../auth/audit';
+import {
+	buatTagihan,
+	cekTagihanBelumLunasKlien
+} from '../billing/invoices';
 import { ambilNomorLisensiBerikutnya } from '../db/sequence';
 import {
 	akhirSewa,
@@ -65,12 +69,36 @@ export type IssueLicenseInput = {
 	instanceWeb?: string;
 	website?: string[];
 	isTrial?: boolean;
+	createInvoice?: {
+		amountIdr: number;
+		dueDate: string;
+		notes?: string | null;
+	};
+	allowUnpaidBeliPutusOverride?: boolean;
+	overrideReason?: string;
 	passphrase: string;
 	preDecryptedKey?: crypto.KeyObject;
 	userId?: string | null;
 	ipAddress?: string | null;
 	masterKey?: string;
 };
+
+export class UnpaidBeliPutusError extends Error {
+	unpaidCount: number;
+	totalRemainingIdr: number;
+	clientId: string;
+
+	constructor(
+		message: string,
+		details: { unpaidCount: number; totalRemainingIdr: number; clientId: string }
+	) {
+		super(message);
+		this.name = 'UnpaidBeliPutusError';
+		this.unpaidCount = details.unpaidCount;
+		this.totalRemainingIdr = details.totalRemainingIdr;
+		this.clientId = details.clientId;
+	}
+}
 
 export type IssuedLicenseResult = {
 	uid: string;
@@ -277,6 +305,30 @@ export async function terbitkanLisensiBaru(
 	};
 	validasiLisensi(draftLisensi);
 
+	// Guardrail Anti-Bocor beli_putus: cegah penerbitan beli_putus saat ada tagihan belum lunas/DP
+	if (input.jenis === 'beli_putus') {
+		const unpaid = await cekTagihanBelumLunasKlien(db, clientId);
+		const newUnpaidAmount =
+			input.createInvoice && input.createInvoice.amountIdr > 0
+				? Math.round(input.createInvoice.amountIdr)
+				: 0;
+		if (unpaid.count > 0 || newUnpaidAmount > 0) {
+			if (!input.allowUnpaidBeliPutusOverride) {
+				throw new UnpaidBeliPutusError(
+					'Klien masih memiliki tagihan Belum Bayar/DP atau tagihan baru belum lunas. Gunakan Trial/Sewa sementara atau lakukan Override dengan alasan.',
+					{
+						unpaidCount: unpaid.count + (newUnpaidAmount > 0 ? 1 : 0),
+						totalRemainingIdr: unpaid.totalRemainingIdr + newUnpaidAmount,
+						clientId
+					}
+				);
+			}
+			if (!input.overrideReason || input.overrideReason.trim().length < 5) {
+				throw new Error('Override penerbitan beli_putus wajib menyertakan alasan minimal 5 karakter.');
+			}
+		}
+	}
+
 	const licenseCode = await ambilNomorLisensiBerikutnya(db, terbit);
 	const lisensi: Lisensi = { ...draftLisensi, id: licenseCode };
 	const licenseText = tandaTangani(lisensi, kunciPrivat);
@@ -308,6 +360,20 @@ export async function terbitkanLisensiBaru(
 		});
 	}
 
+	let createdInvoiceId: string | null = null;
+	if (input.createInvoice && input.createInvoice.amountIdr > 0) {
+		const inv = await buatTagihan(db, {
+			clientId,
+			subscriptionId,
+			amountIdr: input.createInvoice.amountIdr,
+			dueDate: input.createInvoice.dueDate,
+			notes: input.createInvoice.notes ?? `Tagihan lisensi ${licenseCode} (${prod.code})`,
+			userId: input.userId,
+			ipAddress: input.ipAddress
+		});
+		createdInvoiceId = inv.id;
+	}
+
 	await db.execute({
 		sql: `INSERT INTO licenses (
 			uid, license_code, product_code, client_id, subscription_id,
@@ -315,7 +381,7 @@ export async function terbitkanLisensiBaru(
 			devices_json, kunci_mobile, instance_web, websites_json,
 			license_text, license_hash, parent_license_uid, invoice_id,
 			is_legacy_duplicate, legacy_file_path, created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, NULL, ?)`,
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, NULL, ?)`,
 		args: [
 			uid,
 			licenseCode,
@@ -333,11 +399,26 @@ export async function terbitkanLisensiBaru(
 			JSON.stringify(lisensi.website ?? []),
 			licenseText,
 			hashLisensi(licenseText),
+			createdInvoiceId,
 			nowIso
 		]
 	});
 
 	await sinkronkanAsetKlien(db, clientId, lisensi, nowIso);
+
+	if (input.jenis === 'beli_putus' && input.allowUnpaidBeliPutusOverride) {
+		await catatAudit(db, {
+			userId: input.userId ?? null,
+			action: 'beli_putus_unpaid_override',
+			targetType: 'license',
+			targetId: licenseCode,
+			detail: {
+				clientId,
+				reason: input.overrideReason?.trim() ?? ''
+			},
+			ipAddress: input.ipAddress ?? null
+		});
+	}
 
 	await catatAudit(db, {
 		userId: input.userId ?? null,

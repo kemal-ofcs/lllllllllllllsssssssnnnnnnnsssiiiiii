@@ -14,6 +14,7 @@
   "dependencies": {
     "@libsql/client": "^0.14.0",
     "fflate": "^0.8.4",
+    "pdf-lib": "^1.17.1",
     "qrcode": "^1.5.4"
   },
   "devDependencies": {

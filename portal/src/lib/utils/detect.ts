@@ -20,6 +20,11 @@ export const STATUS_LANGGANAN = [
 const POLA_PERANGKAT = /^[WLAM]-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/;
 const POLA_INSTANCE = /^S-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/;
 
+export function formatRupiah(amount: number): string {
+	const rounded = Math.round(Number.isFinite(amount) ? amount : 0);
+	return `Rp ${rounded.toLocaleString('id-ID')}`;
+}
+
 export function normalisasiWa(raw: string): string {
 	const digits = raw.replace(/\D+/g, '');
 	if (!digits) return '';

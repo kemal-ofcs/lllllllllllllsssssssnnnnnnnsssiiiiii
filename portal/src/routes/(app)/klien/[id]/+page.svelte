@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import {
 		deteksiClipboardTeks,
+		formatRupiah,
 		KATEGORI_KLIEN,
 		STATUS_LANGGANAN
 	} from '$lib/utils/detect';
@@ -423,4 +424,68 @@
 			</div>
 		{/if}
 	</section>
+
+	<!-- Tagihan & Log Follow-Up -->
+	<div class="grid gap-6 lg:grid-cols-2">
+		<section class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+			<div class="flex items-center justify-between">
+				<h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">
+					Tagihan Klien ({data.invoices.length})
+				</h2>
+				<a href="/tagihan" class="text-xs font-medium text-teal-700 hover:underline dark:text-teal-400">
+					Kelola Tagihan
+				</a>
+			</div>
+			{#if data.invoices.length === 0}
+				<p class="mt-3 text-xs text-slate-500 dark:text-slate-400">Belum ada tagihan untuk instansi ini.</p>
+			{:else}
+				<div class="mt-3 space-y-2">
+					{#each data.invoices as inv}
+						<div class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs dark:border-slate-800">
+							<div>
+								<a href="/tagihan/{inv.id}" class="font-mono font-bold text-teal-700 hover:underline dark:text-teal-300">
+									{inv.invoiceNumber}
+								</a>
+								<p class="text-slate-500">Jatuh tempo: {inv.dueDate} | Status: {inv.status}</p>
+							</div>
+							<div class="flex items-center gap-2">
+								<span class="font-mono font-semibold">{formatRupiah(inv.amountIdr)}</span>
+								<a href="/api/invoices/{inv.id}/pdf" class="rounded border border-slate-200 px-2 py-1 dark:border-slate-700">PDF</a>
+							</div>
+						</div>
+					{/each}
+				</div>
+			{/if}
+		</section>
+
+		<section class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+			<h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">
+				Riwayat & Catat Follow-Up ({data.followUps.length})
+			</h2>
+			<form method="POST" action="?/logFollowUp" use:enhance class="mt-3 space-y-2.5">
+				<textarea name="message" rows={2} required placeholder="Catatan hasil chat WA / telepon..." class="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs dark:border-slate-700 dark:bg-slate-950"></textarea>
+				<div class="grid gap-2 sm:grid-cols-3">
+					<input name="promisedPayDate" type="date" aria-label="Janji bayar" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950" />
+					<input name="nextFollowUpAt" type="date" aria-label="Follow-up berikutnya" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950" />
+					<button type="submit" class="min-h-[36px] rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white dark:bg-slate-100 dark:text-slate-900">
+						Simpan Log
+					</button>
+				</div>
+			</form>
+			{#if data.followUps.length > 0}
+				<div class="mt-3 space-y-2">
+					{#each data.followUps as f}
+						<div class="rounded-xl border border-slate-200 p-2.5 text-xs dark:border-slate-800">
+							<p class="font-mono text-[11px] text-slate-500">
+								{f.createdAt.slice(0, 10)}
+								{#if f.promisedPayDate} | Janji bayar: {f.promisedPayDate}{/if}
+								{#if f.nextFollowUpAt} | Jadwal: {f.nextFollowUpAt}{/if}
+							</p>
+							<p class="mt-1 text-slate-800 dark:text-slate-200">{f.message}</p>
+						</div>
+					{/each}
+				</div>
+			{/if}
+		</section>
+	</div>
 </div>

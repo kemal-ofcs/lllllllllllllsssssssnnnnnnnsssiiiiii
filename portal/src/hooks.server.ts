@@ -15,7 +15,11 @@ const PUBLIC_PATHS = ['/manifest.webmanifest', '/icon.svg'];
 export const handle: Handle = async ({ event, resolve }) => {
 	const { pathname } = event.url;
 
-	if (PUBLIC_PATHS.includes(pathname) || pathname.startsWith('/api/v1/')) {
+	if (
+		PUBLIC_PATHS.includes(pathname) ||
+		pathname.startsWith('/api/v1/') ||
+		(pathname.startsWith('/api/cron/') && event.request.method === 'GET')
+	) {
 		return resolve(event);
 	}
 
