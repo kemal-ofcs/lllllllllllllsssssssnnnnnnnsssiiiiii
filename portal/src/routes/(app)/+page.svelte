@@ -78,13 +78,47 @@
 		</div>
 
 		<div class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-			<p class="text-xs font-medium text-slate-500 dark:text-slate-400">Vault Kunci & Lisensi</p>
+			<p class="text-xs font-medium text-slate-500 dark:text-slate-400">Vault Kunci &amp; Lisensi</p>
 			<p class="mt-2 text-2xl font-bold text-slate-900 dark:text-slate-100">
 				{data.stats.productsWithKey}/{data.stats.productsTotal} · {data.stats.licensesTotal}
 			</p>
-			<p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Produk siap & total lisensi terbit</p>
+			<p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+				Online 7h: {data.stats.onlineLast7Days} | &gt;30h senyap: {data.stats.staleOver30Days}
+			</p>
 		</div>
 	</section>
+
+	{#if data.anomalies.length > 0}
+		<section
+			aria-label="Peringatan anomali lisensi"
+			class="rounded-2xl border border-red-200 bg-red-50/70 p-5 dark:border-red-900/60 dark:bg-red-950/30"
+		>
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				<h2 class="text-base font-semibold text-red-900 dark:text-red-200">
+					Peringatan Anomali ({data.anomalies.length})
+				</h2>
+			</div>
+			<div class="mt-3 space-y-2">
+				{#each data.anomalies as anom}
+					<div class="flex flex-col justify-between gap-2 rounded-xl border border-red-200 bg-white p-3 sm:flex-row sm:items-center dark:border-red-900/50 dark:bg-slate-900">
+						<div>
+							<p class="text-sm font-bold text-slate-900 dark:text-slate-100">
+								{anom.clientName}
+								<span class="ml-1 font-mono text-xs font-normal text-slate-500">({anom.productCode})</span>
+							</p>
+							<p class="mt-0.5 text-xs text-red-700 dark:text-red-300">{anom.reason}</p>
+						</div>
+						<a
+							href="/klien/{anom.clientId}"
+							class="inline-flex min-h-[38px] items-center rounded-lg border border-red-300 px-3 text-xs font-semibold text-red-800 hover:bg-red-50 dark:border-red-800 dark:text-red-200 dark:hover:bg-red-950/60"
+						>
+							Tinjau Klien
+						</a>
+					</div>
+				{/each}
+			</div>
+		</section>
+	{/if}
 
 	<!-- Antrean Perlu Ditindaklanjuti Hari Ini -->
 	<section class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">

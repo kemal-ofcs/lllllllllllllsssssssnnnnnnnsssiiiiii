@@ -5,11 +5,22 @@ import { getDb } from '$lib/server/db/client';
 import { catatAudit } from '$lib/server/auth/audit';
 import { catatFollowUp } from '$lib/server/billing/followup';
 import {
+	bersihkanAnomaliLangganan,
+	terbitkanDirectiveLangganan
+} from '$lib/server/hybrid/directive';
+import {
+	AKSI_DIRECTIVE,
+	type AksiDirective,
 	alamatWebsiteSah,
 	normalisasiKodePerangkat,
 	POLA_KODE_INSTANCE,
 	POLA_KODE_PERANGKAT
 } from '$lib/server/license/format';
+import {
+	readSigningUnlockStatus,
+	setSigningUnlockCookie
+} from '$lib/server/license/unlock';
+import { MIN_PASSPHRASE } from '$lib/server/license/vault';
 import {
 	buatLinkWa,
 	KATEGORI_KLIEN,
@@ -17,7 +28,7 @@ import {
 	STATUS_LANGGANAN
 } from '$lib/utils/detect';
 
-export const load: PageServerLoad = async ({ params }) => {
+export const load: PageServerLoad = async ({ params, locals }) => {
 	const db = await getDb();
 	const cRes = await db.execute({
 		sql: `SELECT id, name, category, city, province, address, pic_name, pic_wa, email, notes, created_at
@@ -30,7 +41,9 @@ export const load: PageServerLoad = async ({ params }) => {
 	const [subsRes, licsRes, devsRes, websRes, invsRes, fuRes] = await Promise.all([
 		db.execute({
 			sql: `SELECT s.id, s.product_code, p.name AS product_name, s.status, s.active_license_uid,
-			             s.directive_action, s.last_heartbeat_at, s.anomaly_flag,
+			             s.directive_action, s.directive_seq, s.signed_directive, s.last_heartbeat_at,
+			             s.last_app_version, s.last_build_date, s.last_runtime, s.last_host,
+			             s.anomaly_flag, s.anomaly_reason,
 			             l.license_code AS active_license_code, l.license_type AS active_license_type,
 			             l.issued_date AS active_issued_date, l.expires_at AS active_expires_at,
 			             l.updates_until AS active_updates_until, l.license_text AS active_license_text
@@ -86,6 +99,7 @@ export const load: PageServerLoad = async ({ params }) => {
 	const picWa = c.pic_wa ? String(c.pic_wa) : null;
 
 	return {
+		signingUnlocked: locals.signingUnlocked,
 		client: {
 			id: String(c.id),
 			name,
@@ -112,8 +126,15 @@ export const load: PageServerLoad = async ({ params }) => {
 			activeUpdatesUntil: r.active_updates_until ? String(r.active_updates_until) : null,
 			activeLicenseText: r.active_license_text ? String(r.active_license_text) : null,
 			directiveAction: String(r.directive_action ?? 'ok'),
+			directiveSeq: Number(r.directive_seq ?? 0),
+			hasSignedDirective: Boolean(r.signed_directive),
 			lastHeartbeatAt: r.last_heartbeat_at ? String(r.last_heartbeat_at) : null,
-			anomalyFlag: Number(r.anomaly_flag ?? 0) === 1
+			lastAppVersion: r.last_app_version ? String(r.last_app_version) : null,
+			lastBuildDate: r.last_build_date ? String(r.last_build_date) : null,
+			lastRuntime: r.last_runtime ? String(r.last_runtime) : null,
+			lastHost: r.last_host ? String(r.last_host) : null,
+			anomalyFlag: Number(r.anomaly_flag ?? 0) === 1,
+			anomalyReason: r.anomaly_reason ? String(r.anomaly_reason) : null
 		})),
 		licenses: licsRes.rows.map((r) => ({
 			uid: String(r.uid),
@@ -376,5 +397,71 @@ export const actions: Actions = {
 				error: err instanceof Error ? err.message : 'Gagal menyimpan follow-up.'
 			});
 		}
+	},
+
+	signDirective: async ({ request, params, locals, cookies, url }) => {
+		if (!locals.user || !locals.session) return fail(401, { error: 'Tidak diizinkan.' });
+		const form = await request.formData();
+		const subscriptionId = String(form.get('subscriptionId') ?? '').trim();
+		const action = String(form.get('action') ?? 'ok').trim() as AksiDirective;
+		const dueDate = String(form.get('dueDate') ?? '').trim() || null;
+		const message = String(form.get('message') ?? '').trim() || null;
+
+		if (!(AKSI_DIRECTIVE as readonly string[]).includes(action)) {
+			return fail(400, { error: 'Aksi directive tidak dikenal.' });
+		}
+
+		const inputPassphrase = String(form.get('passphrase') ?? '');
+		const unlock = readSigningUnlockStatus(cookies, locals.session.id);
+		const passphrase = inputPassphrase || unlock.passphrase || '';
+
+		if (passphrase.length < MIN_PASSPHRASE) {
+			return fail(400, {
+				error: `Passphrase signing minimal ${MIN_PASSPHRASE} karakter (atau buka sesi signing terlebih dahulu).`
+			});
+		}
+
+		const db = await getDb();
+		const own = await db.execute({
+			sql: `SELECT id FROM client_subscriptions WHERE id = ? AND client_id = ? LIMIT 1`,
+			args: [subscriptionId, params.id]
+		});
+		if (!own.rows[0]) {
+			return fail(404, { error: 'Langganan tidak ditemukan untuk klien ini.' });
+		}
+
+		try {
+			const res = await terbitkanDirectiveLangganan(db, {
+				subscriptionId,
+				action,
+				dueDate,
+				message,
+				passphrase,
+				userId: locals.user.id,
+				ipAddress: locals.clientIp
+			});
+			setSigningUnlockCookie(cookies, locals.session.id, passphrase, url.protocol === 'https:');
+			return {
+				message: `Directive ${res.action} (seq #${res.seq}) ditandatangani untuk ${res.licenseCode}.`
+			};
+		} catch (err) {
+			return fail(400, {
+				error: err instanceof Error ? err.message : 'Gagal menandatangani directive.'
+			});
+		}
+	},
+
+	dismissAnomaly: async ({ request, params, locals }) => {
+		if (!locals.user) return fail(401, { error: 'Tidak diizinkan.' });
+		const form = await request.formData();
+		const subscriptionId = String(form.get('subscriptionId') ?? '').trim();
+		const db = await getDb();
+		await bersihkanAnomaliLangganan(db, {
+			subscriptionId,
+			clientId: params.id,
+			userId: locals.user.id,
+			ipAddress: locals.clientIp
+		});
+		return { message: 'Tanda anomali dibersihkan.' };
 	}
 };

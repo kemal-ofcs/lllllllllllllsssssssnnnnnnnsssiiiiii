@@ -224,6 +224,82 @@
 								{/if}
 							</div>
 						{/if}
+
+						<!-- Telemetri Online & Kontrol Directive LDIR1 -->
+						<div class="mt-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs dark:border-slate-800 dark:bg-slate-950/60">
+							<div class="flex flex-wrap items-center justify-between gap-2">
+								<span class="font-semibold text-slate-700 dark:text-slate-300">
+									Telemetri &amp; Directive Online
+								</span>
+								<span class="rounded-md bg-slate-200 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-200">
+									Directive: {sub.directiveAction} (#{sub.directiveSeq})
+								</span>
+							</div>
+							{#if sub.lastHeartbeatAt}
+								<p class="mt-1.5 text-slate-600 dark:text-slate-400">
+									Terakhir online: {sub.lastHeartbeatAt.slice(0, 16).replace('T', ' ')} UTC
+									{#if sub.lastRuntime} | {sub.lastRuntime}{/if}
+									{#if sub.lastAppVersion} v{sub.lastAppVersion}{/if}
+									{#if sub.lastBuildDate} (build {sub.lastBuildDate}){/if}
+									{#if sub.lastHost} | {sub.lastHost}{/if}
+								</p>
+							{:else}
+								<p class="mt-1.5 text-slate-500 dark:text-slate-400">
+									Belum ada sinyal heartbeat online dari perangkat klien.
+								</p>
+							{/if}
+
+							{#if sub.anomalyFlag}
+								<div class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 p-2.5 text-red-800 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-200">
+									<p class="min-w-0 flex-1 text-xs">{sub.anomalyReason ?? 'Anomali terdeteksi.'}</p>
+									<form method="POST" action="?/dismissAnomaly" use:enhance>
+										<input type="hidden" name="subscriptionId" value={sub.id} />
+										<button type="submit" class="rounded-md border border-red-300 px-2.5 py-1 text-[11px] font-semibold hover:bg-red-100 dark:border-red-800 dark:hover:bg-red-900/50">
+											Tandai Selesai
+										</button>
+									</form>
+								</div>
+							{/if}
+
+							{#if sub.activeLicenseUid}
+								<details class="mt-2.5">
+									<summary class="cursor-pointer font-semibold text-teal-700 hover:underline dark:text-teal-300">
+										Ubah Directive Online (LDIR1)
+									</summary>
+									<form method="POST" action="?/signDirective" use:enhance class="mt-2.5 grid gap-2 sm:grid-cols-2">
+										<input type="hidden" name="subscriptionId" value={sub.id} />
+										<div>
+											<label for="dir-act-{sub.id}" class="block text-[11px] font-medium text-slate-600 dark:text-slate-400">Aksi</label>
+											<select id="dir-act-{sub.id}" name="action" class="mt-0.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900">
+												<option value="ok" selected={sub.directiveAction === 'ok'}>Normal (ok)</option>
+												<option value="warning" selected={sub.directiveAction === 'warning'}>Peringatan Tagihan (warning)</option>
+												<option value="suspended" selected={sub.directiveAction === 'suspended'}>Tangguhkan Baca-Saja (suspended)</option>
+												<option value="revoked" selected={sub.directiveAction === 'revoked'}>Cabut Lisensi (revoked)</option>
+											</select>
+										</div>
+										<div>
+											<label for="dir-due-{sub.id}" class="block text-[11px] font-medium text-slate-600 dark:text-slate-400">Batas Waktu (opsional)</label>
+											<input id="dir-due-{sub.id}" name="dueDate" type="date" class="mt-0.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900" />
+										</div>
+										<div class="sm:col-span-2">
+											<label for="dir-msg-{sub.id}" class="block text-[11px] font-medium text-slate-600 dark:text-slate-400">Pesan untuk Klien (opsional)</label>
+											<input id="dir-msg-{sub.id}" name="message" type="text" maxlength={300} placeholder="Contoh: Tagihan termin 2 menunggu pelunasan." class="mt-0.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900" />
+										</div>
+										{#if !data.signingUnlocked}
+											<div class="sm:col-span-2">
+												<label for="dir-pass-{sub.id}" class="block text-[11px] font-medium text-slate-600 dark:text-slate-400">Passphrase Signing</label>
+												<input id="dir-pass-{sub.id}" name="passphrase" type="password" required minlength={12} placeholder="Minimal 12 karakter" class="mt-0.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900" />
+											</div>
+										{/if}
+										<div class="sm:col-span-2 flex justify-end">
+											<button type="submit" class="min-h-[38px] rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-teal-600 dark:hover:bg-teal-500">
+												Tandatangani &amp; Aktifkan Directive
+											</button>
+										</div>
+									</form>
+								</details>
+							{/if}
+						</div>
 					</article>
 				{/each}
 			</div>

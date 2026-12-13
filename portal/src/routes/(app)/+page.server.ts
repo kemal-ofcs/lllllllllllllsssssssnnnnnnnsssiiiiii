@@ -11,6 +11,10 @@ export const load: PageServerLoad = async () => {
 	const currentYear = Number(today.slice(0, 4));
 	const nextLicenseCode = await pratinjauNomorBerikutnya(db, currentYear);
 
+	const now = Date.now();
+	const sevenDaysAgoIso = new Date(now - 7 * 86_400_000).toISOString();
+	const thirtyDaysAgoIso = new Date(now - 30 * 86_400_000).toISOString();
+
 	const [
 		prodStats,
 		clientStats,
@@ -18,6 +22,8 @@ export const load: PageServerLoad = async () => {
 		licStats,
 		expiringStats,
 		unpaidStats,
+		onlineStats,
+		anomalyRes,
 		productsRes,
 		recentRes,
 		followUpQueue
@@ -50,6 +56,22 @@ export const load: PageServerLoad = async () => {
 			 FROM invoices
 			 WHERE status IN ('belum_bayar', 'sebagian')`
 		),
+		db.execute({
+			sql: `SELECT
+			        SUM(CASE WHEN last_heartbeat_at IS NOT NULL AND last_heartbeat_at >= ? THEN 1 ELSE 0 END) AS online_7d,
+			        SUM(CASE WHEN status = 'aktif' AND last_heartbeat_at IS NOT NULL AND last_heartbeat_at < ? THEN 1 ELSE 0 END) AS stale_30d,
+			        SUM(CASE WHEN status = 'aktif' AND last_heartbeat_at IS NULL THEN 1 ELSE 0 END) AS never_seen
+			      FROM client_subscriptions`,
+			args: [sevenDaysAgoIso, thirtyDaysAgoIso]
+		}),
+		db.execute(
+			`SELECT s.id, s.client_id, c.name AS client_name, s.product_code, s.anomaly_reason, s.last_heartbeat_at
+			 FROM client_subscriptions s
+			 JOIN clients c ON c.id = s.client_id
+			 WHERE s.anomaly_flag = 1
+			 ORDER BY s.updated_at DESC
+			 LIMIT 10`
+		),
 		db.execute(
 			`SELECT p.code, p.name,
 			        CASE WHEN p.encrypted_private_key IS NOT NULL THEN 1 ELSE 0 END AS has_key,
@@ -79,8 +101,19 @@ export const load: PageServerLoad = async () => {
 			licensesTotal: Number(licStats.rows[0]?.total ?? 0),
 			expiringSoon: Number(expiringStats.rows[0]?.cnt ?? 0),
 			unpaidCount: Number(unpaidStats.rows[0]?.cnt ?? 0),
-			unpaidTotalIdr: Number(unpaidStats.rows[0]?.total_remaining ?? 0)
+			unpaidTotalIdr: Number(unpaidStats.rows[0]?.total_remaining ?? 0),
+			onlineLast7Days: Number(onlineStats.rows[0]?.online_7d ?? 0),
+			staleOver30Days: Number(onlineStats.rows[0]?.stale_30d ?? 0),
+			neverSeenOnline: Number(onlineStats.rows[0]?.never_seen ?? 0)
 		},
+		anomalies: anomalyRes.rows.map((r) => ({
+			id: String(r.id),
+			clientId: String(r.client_id),
+			clientName: String(r.client_name),
+			productCode: String(r.product_code),
+			reason: r.anomaly_reason ? String(r.anomaly_reason) : 'Aktivitas tidak wajar terdeteksi.',
+			lastHeartbeatAt: r.last_heartbeat_at ? String(r.last_heartbeat_at) : null
+		})),
 		followUpQueue: followUpQueue.slice(0, 12),
 		products: productsRes.rows.map((r) => ({
 			code: String(r.code),
