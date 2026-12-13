@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="id">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="theme-color" content="#0f766e" />
+		<link rel="manifest" href="/manifest.webmanifest" />
+		<link rel="icon" href="/icon.svg" type="image/svg+xml" />
+		<script>
+			(() => {
+				try {
+					const saved = localStorage.getItem('kos-theme');
+					const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+					if (saved === 'dark' || (!saved && prefersDark)) {
+						document.documentElement.classList.add('dark');
+					}
+				} catch {}
+			})();
+		</script>
+		%sveltekit.head%
+	</head>
+	<body class="bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
+		<div style="display: contents">%sveltekit.body%</div>
+	</body>
+</html>

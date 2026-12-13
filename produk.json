@@ -1,0 +1,17 @@
+{
+  "kos-absensi": {
+    "nama": "Absensi",
+    "publicKey": "213db2e48a0fb72b5776206f83d84b71ea005e7a1c41b6291b07ec3dcbabad97",
+    "dibuat": "2026-09-23"
+  },
+  "kos-absensi-perusahaan": {
+    "nama": "Absensi Perusahaan (Kemal Office Studio)",
+    "publicKey": "cc2865415a6c7e3bf9ccf647b4ffcd01f6f0abc0ef036f08366e936e00bc731f",
+    "dibuat": "2026-10-02"
+  },
+  "kos-companyos": {
+    "nama": "kos-companyos",
+    "publicKey": "01cbcd5d55e74a3e6d33c99c616a881a5e0da79af9e021deb29c4bdb1c00e989",
+    "dibuat": "2026-10-04"
+  }
+}

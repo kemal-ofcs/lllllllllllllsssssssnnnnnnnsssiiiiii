@@ -1,0 +1,12 @@
+{
+  "name": "lisensi",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "keygen": "bun src/keygen.ts",
+    "buat": "bun src/buat.ts",
+    "perpanjang": "bun src/perpanjang.ts",
+    "periksa": "bun src/periksa.ts",
+    "test": "bun test"
+  }
+}

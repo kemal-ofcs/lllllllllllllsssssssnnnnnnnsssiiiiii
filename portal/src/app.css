@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+	:root {
+		color-scheme: light;
+	}
+
+	:root.dark {
+		color-scheme: dark;
+	}
+
+	a[href],
+	button,
+	summary,
+	select,
+	label[for],
+	input[type="checkbox"],
+	input[type="radio"],
+	[role="button"],
+	[role="tab"],
+	[role="switch"] {
+		cursor: pointer;
+	}
+
+	button:disabled,
+	select:disabled,
+	input:disabled,
+	textarea:disabled,
+	[aria-disabled="true"] {
+		cursor: not-allowed;
+	}
+
+	:focus-visible {
+		outline: 2px solid #0f766e;
+		outline-offset: 2px;
+	}
+
+	.dark :focus-visible {
+		outline-color: #2dd4bf;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+}

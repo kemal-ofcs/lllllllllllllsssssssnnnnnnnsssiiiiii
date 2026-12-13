@@ -1,0 +1,316 @@
+<script lang="ts">
+	import { invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
+	import type { LayoutData } from './$types';
+
+	let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
+
+	let sidebarCollapsed = $state(false);
+	let unlockModalOpen = $state(false);
+	let unlockPassphrase = $state('');
+	let unlockError = $state('');
+	let unlockBusy = $state(false);
+	let isDark = $state(false);
+	let nowMs = $state(Date.now());
+
+	$effect(() => {
+		isDark = document.documentElement.classList.contains('dark');
+		const timer = setInterval(() => {
+			nowMs = Date.now();
+		}, 15_000);
+		return () => clearInterval(timer);
+	});
+
+	const remainingMinutes = $derived(
+		data.signingUnlocked && data.signingExpiresAt
+			? Math.max(1, Math.ceil((data.signingExpiresAt - nowMs) / 60_000))
+			: 0
+	);
+
+	const navItems = [
+		{ href: '/', label: 'Beranda', short: 'BR' },
+		{ href: '/produk', label: 'Produk & Kunci', short: 'PK' },
+		{ href: '/keamanan', label: 'Keamanan', short: 'KM' }
+	];
+
+	function isActive(href: string): boolean {
+		const current = page.url.pathname;
+		return href === '/' ? current === '/' : current.startsWith(href);
+	}
+
+	function toggleTheme() {
+		const next = !isDark;
+		isDark = next;
+		document.documentElement.classList.toggle('dark', next);
+		try {
+			localStorage.setItem('kos-theme', next ? 'dark' : 'light');
+		} catch {}
+	}
+
+	async function submitUnlock(e: SubmitEvent) {
+		e.preventDefault();
+		unlockError = '';
+		unlockBusy = true;
+		try {
+			const res = await fetch('/api/signing/unlock', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ passphrase: unlockPassphrase })
+			});
+			const body = (await res.json()) as { ok?: boolean; error?: string };
+			if (!res.ok || !body.ok) {
+				unlockError = body.error || 'Gagal membuka sesi signing.';
+				return;
+			}
+			unlockPassphrase = '';
+			unlockModalOpen = false;
+			await invalidateAll();
+		} catch {
+			unlockError = 'Terjadi gangguan jaringan saat membuka sesi signing.';
+		} finally {
+			unlockBusy = false;
+		}
+	}
+
+	async function lockSigning() {
+		await fetch('/api/signing/lock', { method: 'POST' });
+		await invalidateAll();
+	}
+
+	function handleWindowKeydown(e: KeyboardEvent) {
+		if (e.key === 'Escape' && unlockModalOpen) {
+			unlockModalOpen = false;
+		}
+	}
+</script>
+
+<svelte:window onkeydown={handleWindowKeydown} />
+
+<div class="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+	<div class="flex min-h-screen">
+		<!-- Sidebar Desktop -->
+		<aside
+			class="hidden border-r border-slate-200 bg-white md:flex md:flex-col dark:border-slate-800 dark:bg-slate-900 {sidebarCollapsed
+				? 'w-20'
+				: 'w-64'} transition-[width] duration-150"
+		>
+			<div class="flex h-16 items-center justify-between border-b border-slate-200 px-4 dark:border-slate-800">
+				{#if !sidebarCollapsed}
+					<div>
+						<p class="text-xs font-semibold tracking-wider text-teal-700 uppercase dark:text-teal-400">
+							KOS Lisensi
+						</p>
+						<p class="text-xs text-slate-500 dark:text-slate-400">Portal Kendali</p>
+					</div>
+				{:else}
+					<span class="mx-auto text-sm font-bold text-teal-700 dark:text-teal-400">KOS</span>
+				{/if}
+
+				<button
+					type="button"
+					onclick={() => (sidebarCollapsed = !sidebarCollapsed)}
+					aria-expanded={!sidebarCollapsed}
+					aria-label={sidebarCollapsed ? 'Lebarkan sidebar' : 'Ciutkan sidebar'}
+					class="rounded-lg border border-slate-200 px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+				>
+					{sidebarCollapsed ? '>>' : '<<'}
+				</button>
+			</div>
+
+			<nav aria-label="Navigasi utama" class="flex-1 space-y-1 p-3">
+				{#if !sidebarCollapsed}
+					<p class="px-3 pb-1 text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">
+						Menu Fase 1
+					</p>
+				{/if}
+				{#each navItems as item}
+					<a
+						href={item.href}
+						aria-current={isActive(item.href) ? 'page' : undefined}
+						title={item.label}
+						class="flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition {isActive(
+							item.href
+						)
+							? 'bg-teal-50 font-semibold text-teal-800 ring-1 ring-teal-200 dark:bg-teal-950/60 dark:text-teal-200 dark:ring-teal-800'
+							: 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'}"
+					>
+						<span
+							class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 font-mono text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+							aria-hidden="true"
+						>
+							{item.short}
+						</span>
+						{#if !sidebarCollapsed}
+							<span class="truncate">{item.label}</span>
+						{/if}
+					</a>
+				{/each}
+			</nav>
+
+			{#if !sidebarCollapsed}
+				<div class="border-t border-slate-200 p-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+					<p class="truncate font-medium text-slate-800 dark:text-slate-200">{data.user.name}</p>
+					<p class="truncate">{data.user.email}</p>
+				</div>
+			{/if}
+		</aside>
+
+		<!-- Konten Utama -->
+		<div class="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
+			<header class="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-6 dark:border-slate-800 dark:bg-slate-900/95">
+				<div class="flex items-center gap-2 md:hidden">
+					<span class="text-sm font-bold text-teal-700 dark:text-teal-400">KOS Lisensi</span>
+				</div>
+
+				<div class="hidden text-sm text-slate-600 md:block dark:text-slate-400">
+					Kemal Office Studio
+				</div>
+
+				<div class="flex items-center gap-2">
+					{#if data.signingUnlocked}
+						<div class="flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
+							<span>Signing Terbuka ({remainingMinutes} mnt)</span>
+							<button
+								type="button"
+								onclick={lockSigning}
+								class="rounded bg-emerald-700 px-2 py-0.5 text-white hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+							>
+								Kunci
+							</button>
+						</div>
+					{:else}
+						<button
+							type="button"
+							onclick={() => {
+								unlockError = '';
+								unlockModalOpen = true;
+							}}
+							class="min-h-[38px] rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/60"
+						>
+							Buka Sesi Signing
+						</button>
+					{/if}
+
+					<button
+						type="button"
+						onclick={toggleTheme}
+						aria-label={isDark ? 'Ubah ke mode terang' : 'Ubah ke mode gelap'}
+						class="min-h-[38px] rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+					>
+						{isDark ? 'Terang' : 'Gelap'}
+					</button>
+
+					<form method="POST" action="/logout">
+						<button
+							type="submit"
+							class="min-h-[38px] rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+						>
+							Keluar
+						</button>
+					</form>
+				</div>
+			</header>
+
+			<main class="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+				{@render children()}
+			</main>
+		</div>
+	</div>
+
+	<!-- Bottom Nav Mobile -->
+	<nav
+		aria-label="Navigasi seluler"
+		class="fixed right-0 bottom-0 left-0 z-20 grid grid-cols-3 border-t border-slate-200 bg-white md:hidden dark:border-slate-800 dark:bg-slate-900"
+	>
+		{#each navItems as item}
+			<a
+				href={item.href}
+				aria-current={isActive(item.href) ? 'page' : undefined}
+				class="flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-xs font-medium {isActive(
+					item.href
+				)
+					? 'text-teal-700 dark:text-teal-300'
+					: 'text-slate-600 dark:text-slate-400'}"
+			>
+				<span class="font-mono text-[11px] font-bold" aria-hidden="true">{item.short}</span>
+				<span>{item.label}</span>
+			</a>
+		{/each}
+	</nav>
+
+	<!-- Modal Unlock Passphrase -->
+	{#if unlockModalOpen}
+		<div
+			class="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/60 p-4"
+			role="dialog"
+			aria-modal="true"
+			aria-labelledby="unlock-modal-title"
+		>
+			<div class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+				<div class="flex items-start justify-between gap-3">
+					<div>
+						<h2 id="unlock-modal-title" class="text-lg font-bold text-slate-900 dark:text-slate-100">
+							Buka Sesi Signing (15 Menit)
+						</h2>
+						<p class="mt-1 text-xs text-slate-600 dark:text-slate-400">
+							Passphrase disimpan terenkripsi sementara di cookie sesi dan tidak pernah ditulis ke database.
+						</p>
+					</div>
+					<button
+						type="button"
+						onclick={() => (unlockModalOpen = false)}
+						aria-label="Tutup modal"
+						class="rounded-lg border border-slate-200 px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+					>
+						Tutup
+					</button>
+				</div>
+
+				{#if unlockError}
+					<div
+						role="alert"
+						class="mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-200"
+					>
+						{unlockError}
+					</div>
+				{/if}
+
+				<form onsubmit={submitUnlock} class="mt-4 space-y-4">
+					<div>
+						<label
+							for="unlock-passphrase"
+							class="block text-sm font-medium text-slate-700 dark:text-slate-300"
+						>
+							Passphrase Signing (min. 12 karakter)
+						</label>
+						<input
+							id="unlock-passphrase"
+							type="password"
+							required
+							minlength={12}
+							bind:value={unlockPassphrase}
+							class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+						/>
+					</div>
+
+					<div class="flex justify-end gap-2">
+						<button
+							type="button"
+							onclick={() => (unlockModalOpen = false)}
+							class="min-h-[44px] rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+						>
+							Batal
+						</button>
+						<button
+							type="submit"
+							disabled={unlockBusy}
+							class="min-h-[44px] rounded-xl bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-600 dark:hover:bg-teal-500"
+						>
+							{unlockBusy ? 'Membuka...' : 'Buka Sesi'}
+						</button>
+					</div>
+				</form>
+			</div>
+		</div>
+	{/if}
+</div>
