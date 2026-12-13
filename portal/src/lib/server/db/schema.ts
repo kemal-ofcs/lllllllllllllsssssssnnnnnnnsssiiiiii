@@ -220,7 +220,14 @@ const SCHEMA_STATEMENTS = [
 ];
 
 export async function ensureSchema(db: Client): Promise<void> {
-	for (const sql of SCHEMA_STATEMENTS) {
-		await db.execute(sql);
+	try {
+		await db.batch(
+			SCHEMA_STATEMENTS.map((sql) => ({ sql, args: [] })),
+			'write'
+		);
+	} catch {
+		for (const sql of SCHEMA_STATEMENTS) {
+			await db.execute(sql);
+		}
 	}
 }

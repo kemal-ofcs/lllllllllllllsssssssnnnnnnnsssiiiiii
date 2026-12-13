@@ -25,6 +25,8 @@ export type MigrationOptions = {
 	legacyPassphrase?: string;
 	signingPassphrase?: string;
 	masterKey?: string;
+	excludeProducts?: string[];
+	onProgress?: (message: string) => void;
 };
 
 export type MigrationReport = {
@@ -178,11 +180,16 @@ export async function migrasikanDataLama(opts: MigrationOptions): Promise<Migrat
 		string,
 		LegacyProductEntry
 	>;
+	const excluded = new Set(
+		(opts.excludeProducts ?? []).map((p) => p.trim()).filter(Boolean)
+	);
 	const now = new Date().toISOString();
 	let productsProcessed = 0;
 	let keysImported = 0;
 
 	for (const [code, info] of Object.entries(produkMap)) {
+		if (excluded.has(code)) continue;
+		opts.onProgress?.(`Memproses produk ${code}...`);
 		await db.execute({
 			sql: `INSERT INTO products (code, name, public_key_hex, created_at, updated_at)
 			      VALUES (?, ?, ?, ?, ?)
@@ -232,6 +239,7 @@ export async function migrasikanDataLama(opts: MigrationOptions): Promise<Migrat
 	const seenFilePaths = new Set<string>();
 
 	const prosesBerkasLic = (filePath: string, expectedProduk?: string) => {
+		if (expectedProduk && excluded.has(expectedProduk)) return;
 		const normPath = filePath.replace(/\\/g, '/');
 		if (seenFilePaths.has(normPath) || !existsSync(filePath)) return;
 		seenFilePaths.add(normPath);
@@ -247,6 +255,7 @@ export async function migrasikanDataLama(opts: MigrationOptions): Promise<Migrat
 				produkCode = payload.produk;
 			}
 		}
+		if (produkCode && excluded.has(produkCode)) return;
 		if (!produkCode || !produkMap[produkCode]) {
 			throw new Error(`Produk tidak dikenal pada berkas ${filePath}`);
 		}
@@ -268,6 +277,7 @@ export async function migrasikanDataLama(opts: MigrationOptions): Promise<Migrat
 		for (const line of lines) {
 			const cols = pecahCsv(line);
 			const produk = cols[1] ?? '';
+			if (excluded.has(produk)) continue;
 			const berkasCol = cols[9] ?? '';
 			const fileName = basename(berkasCol.replace(/\\/g, '/'));
 			const candidate = join(legacyDir, 'terbit', produk, fileName);
@@ -279,7 +289,7 @@ export async function migrasikanDataLama(opts: MigrationOptions): Promise<Migrat
 	const dirTerbit = join(legacyDir, 'terbit');
 	if (existsSync(dirTerbit)) {
 		for (const entry of readdirSync(dirTerbit, { withFileTypes: true })) {
-			if (!entry.isDirectory()) continue;
+			if (!entry.isDirectory() || excluded.has(entry.name)) continue;
 			const produkDir = join(dirTerbit, entry.name);
 			for (const file of readdirSync(produkDir)) {
 				if (file.endsWith('.lic')) {
@@ -308,8 +318,13 @@ export async function migrasikanDataLama(opts: MigrationOptions): Promise<Migrat
 
 	let licensesImported = 0;
 	let licensesSkippedExisting = 0;
+	opts.onProgress?.(`Ditemukan ${parsedItems.length} berkas lisensi, memulai sinkronisasi...`);
 
-	for (const item of parsedItems) {
+	for (let idx = 0; idx < parsedItems.length; idx++) {
+		const item = parsedItems[idx]!;
+		if ((idx + 1) % 5 === 0 || idx + 1 === parsedItems.length) {
+			opts.onProgress?.(`  Lisensi ${idx + 1}/${parsedItems.length} (${item.lisensi.id})...`);
+		}
 		const { lisensi, teks, hash, filePath } = item;
 		const normName = lisensi.pemegang.trim().toLowerCase();
 
